@@ -1,10 +1,20 @@
 # Bank Reconciliation Matcher
 
-A browser-based tool that does the slow part of a month-end bank reconciliation: matching bank statement lines to cash book entries, then building the reconciliation statement from whatever is left.
+A tool, built in SQL, Excel and as a web app, that does the slow part of a month-end bank reconciliation: matching bank statement lines to cash book entries, then building the reconciliation statement from whatever is left.
 
 Built by Ritesh Shetty from hands-on finance officer work, where bank recs are still mostly done by ticking lines off in Excel.
 
 **Try it live:** [rsts24.github.io/bank-rec-matcher](https://rsts24.github.io/bank-rec-matcher/). Or open `index.html` in any browser. Sample data loads automatically.
+
+## Three versions of the same logic
+
+| Version | Folder | For |
+|---|---|---|
+| **SQL** (SQLite) | [`sql/`](sql/) | Running reconciliations at volume, or inside a finance database. `python3 sql/run.py` |
+| **Excel** (formulas, no macros) | [`excel/`](excel/) | Finance teams who live in Excel 2007+ |
+| **Web** | [`index.html`](index.html) | Quick use in any browser, with manual matching |
+
+All three give the identical result on the sample month: 11 of 14 bank lines matched automatically and a £0.00 difference. **Read the [case study](CASE_STUDY.md)** for the problem, the approach and what each version shows.
 
 ## The problem
 
@@ -51,9 +61,9 @@ Everything runs in the browser. No data is uploaded anywhere.
 
 ## Tech
 
-One self-contained HTML file in plain JavaScript, with no build step or dependencies. Amounts are held in pence as integers, so totals never pick up floating-point rounding errors.
-
-The matching rules translate directly to SQL. For example, pass 2 is a self-join on `amount` with `ABS(DATEDIFF(day, b.date, l.date)) <= @tol`, keeping the closest row per bank line with `ROW_NUMBER()`.
+- **Web:** one self-contained HTML file in plain JavaScript, no dependencies. Amounts are held in pence as integers, so totals never pick up floating-point errors.
+- **SQL:** SQLite 3.25+. Staging tables and cleaning, a recursive CTE for reference extraction, window functions for one-to-one matching, and constraints that rule out double matches. See [`sql/`](sql/).
+- **Excel:** classic functions only (`SMALL(IF())` array formulas, `SUMPRODUCT`, `SUMIFS`), so it works without Microsoft 365. See [`excel/`](excel/).
 
 ## Ideas for later
 
