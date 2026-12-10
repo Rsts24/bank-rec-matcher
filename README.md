@@ -4,7 +4,7 @@ A browser-based tool that does the slow part of a month-end bank reconciliation:
 
 Built by Ritesh Shetty from hands-on finance officer work, where bank recs are still mostly done by ticking lines off in Excel.
 
-**Try it:** open `index.html` in a browser, or use the GitHub Pages link once Pages is switched on. Sample data loads automatically.
+**Try it live:** [rsts24.github.io/bank-rec-matcher](https://rsts24.github.io/bank-rec-matcher/). Or open `index.html` in any browser. Sample data loads automatically.
 
 ## The problem
 
