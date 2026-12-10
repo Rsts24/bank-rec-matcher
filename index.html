@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bank reconciliation matcher</title>
+<meta name="claude:search" content="A bank reconciliation tool for finance officers and bookkeepers. Load a bank statement CSV and a cash book or ledger CSV; it auto-matches transactions by reference, amount and date, including batched card settlements, then builds the reconciliation statement with unpresented payments and outstanding lodgements. Newspaper-style layout in white, ink and red with a large difference figure. Also called a bank rec, cash book reconciliation or transaction matcher.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, exact, an accountant's working paper — no fuss.
+   IDEA: the month-end reconciliation schedule, ruled and signed off.
+   PICTURE: the live reconciliation statement with a large difference figure.
+   COLOUR and TYPE: white, ink, red tab, slate, pale panels; Source Serif 4 + Inter.
+   LAYOUT: red tab, title, statement + controls, then the three ledgers of items. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#e8eef1);--mut:light-dark(#5a6670,#9aabb5);--red:light-dark(#e3120b,#ff5a4f);--sl:light-dark(#2e6f8e,#7cc0de);--pan:light-dark(#e3ecf0,#18252c);--rule:light-dark(#cdd7dc,#2c3b43)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.05;text-wrap:balance;margin:0}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+button,.btn{font:500 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:4px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button.pri{background:var(--ink);color:var(--bg)}button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible,label.btn:focus-within,summary:focus-visible{outline:3px solid var(--sl);outline-offset:2px}
+input[type=number],input[type=text],textarea{font:16px Inter,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:4px;padding:10px;width:100%}
+pre,.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.tab{display:inline-block;background:var(--red);color:#fff;font:600 13px Inter;padding:5px 10px;margin-bottom:14px}
+header h1{font-size:clamp(32px,5vw,50px)}
+header p{max-width:68ch;color:var(--mut);margin:12px 0 0}
+</style>
+<header class="band" style="padding-bottom:0"><div class="wrap">
+  <span class="tab">For finance officers and bookkeepers</span>
+  <h1>Bank reconciliation matcher</h1>
+  <p>Load your bank statement and cash book as CSV. It ties off matching items, finds batched card settlements and cheques by number, then builds the month-end reconciliation statement. Anything left over is what actually needs your attention.</p>
+</div></header>
+
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
+.stmt{border-top:4px solid var(--ink);padding-top:14px}
+.stmt h2{font-size:26px;margin-bottom:4px}.small{font-size:13px;color:var(--mut)}
+.stmt table{width:100%;border-collapse:collapse;margin-top:10px}
+.stmt td{padding:8px 0;border-bottom:1px solid var(--rule)}.stmt td.ind{padding-left:18px;color:var(--mut)}
+.stmt tr.tot td{font-weight:600;border-bottom:2px solid var(--ink)}
+.result{margin-top:18px;background:var(--pan);padding:18px 20px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+.result b{font:600 clamp(36px,6vw,52px)/1 "Source Serif 4",serif;font-variant-numeric:tabular-nums}
+.result.bad b{color:var(--red)}.result span{font-weight:500}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--rule);margin-top:18px}
+.kpis div{background:var(--bg);padding:10px 12px 10px 0}.kpis b{display:block;font:600 26px "Source Serif 4",serif}
+@media(max-width:520px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ctl{background:var(--pan);padding:20px}
+.ctl h2{font-size:20px;margin-bottom:12px}
+.fld{display:grid;gap:4px;margin-bottom:12px}.fld span{font-size:14px;font-weight:500}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.btn input{position:absolute;opacity:0;width:1px;height:1px}
+#msg{font-size:14px;margin-top:10px;min-height:1.4em}#msg.err{color:var(--red)}
+</style>
+<section class="band"><div class="wrap top">
+  <div class="stmt">
+    <h2>Reconciliation statement</h2>
+    <div class="small" id="period">Sample data: a small UK business, November 2026.</div>
+    <table id="stmt"></table>
+    <div class="result" id="result"></div>
+    <div class="kpis" id="kpis"></div>
+  </div>
+  <div class="ctl">
+    <h2>Balances and rules</h2>
+    <label class="fld"><span>Closing balance per bank statement (£)</span><input type="number" step="0.01" id="bankClose" value="12774.29"></label>
+    <label class="fld"><span>Closing balance per cash book (£)</span><input type="number" step="0.01" id="cbClose" value="13230.45"></label>
+    <label class="fld"><span>Date tolerance for amount-only matches (days)</span><input type="number" min="0" max="30" id="tol" value="3"></label>
+    <div class="row" style="margin-top:6px">
+      <label class="btn">Load bank CSV<input type="file" accept=".csv,text/csv" id="fBank"></label>
+      <label class="btn">Load cash book CSV<input type="file" accept=".csv,text/csv" id="fLed"></label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="pri" id="rerun">Re-run auto-match</button>
+      <button id="sample">Reset to sample</button>
+    </div>
+    <div id="msg" role="status"></div>
+  </div>
+</div></section>
+
+<style>
+.sec{border-top:1px solid var(--rule)}
+.sec h2{font-size:26px}.sec header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:end;margin-bottom:12px}
+table.list{width:100%;border-collapse:collapse}
+.list th{font:600 13px Inter;color:var(--mut);text-align:left;padding:8px 10px 8px 0;border-bottom:2px solid var(--ink)}
+.list td{padding:10px 10px 10px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+.list th.num{text-align:right}
+.list input[type=checkbox]{width:22px;height:22px;accent-color:var(--sl)}
+.tag{display:inline-block;font-size:13px;font-weight:500;padding:2px 8px;border-radius:3px;background:var(--pan);white-space:nowrap}
+.tag.r{background:var(--red);color:#fff}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
+@media(max-width:980px){.two{grid-template-columns:minmax(0,1fr)}}
+.bar{position:sticky;bottom:0;background:var(--ink);color:var(--bg);padding:12px max(5vw,16px);display:none;z-index:5}
+.bar.on{display:block}.bar .wrap{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+.bar button{border-color:var(--bg);background:var(--ink);color:var(--bg)}.bar button.pri{background:var(--bg);color:var(--ink)}
+.empty{padding:16px 0;color:var(--mut)}
+.mute{color:var(--mut);font-size:14px}
+</style>
+<section class="band sec"><div class="wrap">
+  <p class="mute" style="margin-top:0;max-width:70ch">To match by hand, tick items on both sides (one-to-one, one-to-many or many-to-many). The match button unlocks when the ticked bank and cash book totals agree to the penny.</p>
+  <div class="two">
+    <div>
+      <header><h2>On the bank, not in the cash book</h2><button id="cpBank">Copy as CSV</button></header>
+      <div id="ub"></div>
+    </div>
+    <div>
+      <header><h2>In the cash book, not on the bank</h2><button id="cpLed">Copy as CSV</button></header>
+      <div id="ul"></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band sec"><div class="wrap">
+  <header><h2 id="mh">Matched</h2><button id="cpStmt">Copy statement</button></header>
+  <div class="scroll" id="mt"></div>
+</div></section>
+
+<style>
+details{border-top:1px solid var(--rule);padding-top:16px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+textarea{min-height:150px;font:14px/1.4 ui-monospace,Menlo,monospace}
+code{background:var(--pan);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap">
+<details>
+  <summary>Paste data instead, and the CSV format it reads</summary>
+  <p class="mute">Each file needs a header row with a <code>Date</code> column, a description column (<code>Description</code>, <code>Details</code>, <code>Narrative</code>, <code>Reference</code> or <code>Payee</code>), and either one <code>Amount</code> column (money in positive, money out negative) or separate <code>Paid in</code> / <code>Paid out</code> (or <code>Credit</code> / <code>Debit</code>) columns. Dates as 05/11/2026, 2026-11-05 or 5 Nov 2026. Most UK bank exports work as they are. Nothing leaves your browser.</p>
+  <div class="two">
+    <label class="fld"><span>Bank statement CSV</span><textarea id="tBank" spellcheck="false"></textarea></label>
+    <label class="fld"><span>Cash book CSV</span><textarea id="tLed" spellcheck="false"></textarea></label>
+  </div>
+  <button class="pri" id="usePaste">Use pasted data</button>
+</details>
+</div></section>
+
+<div class="bar" id="bar"><div class="wrap"><span id="selInfo"></span><button class="pri" id="doMatch">Match selected</button><button id="clrSel">Clear</button></div></div>
+
+<script>
+{
+const SB=`Date,Description,Amount
+03/11/2026,FP HARLOW JOINERY INV 1041,2400.00
+06/11/2026,BRIGHTWELL PAPER PO883,-615.40
+06/11/2026,CARD SETTLEMENT 05NOV,500.70
+07/11/2026,BACS PAYROLL WK45,-3150.00
+11/11/2026,FP CASTLE DENTAL LTD,1180.00
+14/11/2026,SO UNIT 4 RENT,-1750.00
+15/11/2026,CHQ 100214,-240.00
+19/11/2026,THAMES LOGISTICS INV1047,3600.00
+20/11/2026,DD BT BUSINESS,-64.80
+21/11/2026,KESTREL IT SERVICES,-899.99
+25/11/2026,HMRC VAT,-4215.36
+27/11/2026,NOBLE CO INV1049,1045.50
+30/11/2026,ACCOUNT FEE NOV,-18.50
+30/11/2026,CREDIT INTEREST,2.14`;
+const SL=`Date,Description,Amount
+03/11/2026,Receipt INV-1041 Harlow Joinery,2400.00
+04/11/2026,Brightwell Paper Ltd PO-883,-615.40
+05/11/2026,Card takings till 1,312.50
+05/11/2026,Card takings till 2,188.20
+07/11/2026,Payroll Nov week 1,-3150.00
+10/11/2026,Receipt INV-1043 Castle Dental,1180.00
+12/11/2026,Chq 100214 Mercer Cleaning,-240.00
+14/11/2026,Rent Unit 4 November,-1750.00
+18/11/2026,Receipt INV-1047 Thames Logistics,3600.00
+21/11/2026,Kestrel IT PO-891,-899.99
+25/11/2026,HMRC VAT Q3,-4215.36
+26/11/2026,Receipt INV-1049 Noble & Co,1045.50
+28/11/2026,Chq 100219 Oakfield Maintenance,-385.00
+29/11/2026,Receipt INV-1052 Riverside Florists,760.00`;
+
+const $=s=>document.querySelector(s);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const gbp=p=>(p<0?'−':'')+'£'+(Math.abs(p)/100).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
+const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+const fmtD=n=>{const d=new Date(n*864e5);return String(d.getUTCDate()).padStart(2,'0')+'/'+String(d.getUTCMonth()+1).padStart(2,'0')+'/'+d.getUTCFullYear()};
+let bank=[],led=[],matches=[],selB=new Set(),selL=new Set();
+
+function csv(t){const out=[];let row=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c=='"')q=true;else if(c==','){row.push(f);f=''}
+    else if(c=='\n'||c=='\r'){if(c=='\r'&&t[i+1]=='\n')i++;row.push(f);out.push(row);row=[];f=''}
+    else f+=c}
+  if(f||row.length){row.push(f);out.push(row)}
+  return out.filter(r=>r.some(x=>x.trim()))}
+function pDate(s){s=s.trim();let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/),y,mo,d;
+  if(m){y=+m[1];mo=+m[2];d=+m[3]}
+  else if(m=s.match(/^(\d{1,2})[\/\-. ]([A-Za-z]{3}|\d{1,2})[a-z]*[\/\-. ](\d{2,4})$/)){d=+m[1];mo=isNaN(m[2])?MON[m[2].toLowerCase()]:+m[2];y=+m[3];if(y<100)y+=2000}
+  else return null;
+  if(!mo||mo>12||d>31)return null;return Date.UTC(y,mo-1,d)/864e5}
+function pAmt(s){if(s==null)return 0;s=String(s).trim();if(!s)return 0;let neg=/^\(.*\)$/.test(s)||/^-|-$|\bDR\b/i.test(s);
+  const v=parseFloat(s.replace(/[^0-9.]/g,''));if(isNaN(v))return NaN;return Math.round(v*100)*(neg?-1:1)}
+function load(text,src){const r=csv(text);if(r.length<2)throw new Error(src+': no rows found');
+  const h=r[0].map(x=>x.trim().toLowerCase()),fi=re=>h.findIndex(x=>re.test(x));
+  const di=fi(/date/),de=fi(/desc|detail|narr|memo|payee|particular|reference|ref/),am=fi(/^amount|value|^amt/),
+    ci=fi(/paid in|credit|money in|receipt|deposit/),dbi=fi(/paid out|debit|money out|payment|withdraw/);
+  if(di<0)throw new Error(src+': no Date column');if(am<0&&(ci<0||dbi<0))throw new Error(src+': needs an Amount column, or Paid in and Paid out columns');
+  const items=[];r.slice(1).forEach((x,i)=>{const day=pDate(x[di]||'');if(day==null)return;
+    const a=am>=0?pAmt(x[am]):pAmt(x[ci])-Math.abs(pAmt(x[dbi]));if(isNaN(a)||a===0)return;
+    items.push({id:src[0]+i,day,desc:(de>=0?x[de]:'').trim(),amt:a})});
+  if(!items.length)throw new Error(src+': no rows with a readable date and amount');return items}
+const toks=s=>(s.match(/\d{3,}/g)||[]).map(x=>x.replace(/^0+/,''));
+const used=()=>{const b=new Set(),l=new Set();matches.forEach(m=>{m.b.forEach(x=>b.add(x));m.l.forEach(x=>l.add(x))});return{b,l}};
+
+function auto(){matches=[];const tol=Math.max(0,+$('#tol').value||0),uB=new Set(),uL=new Set();
+  const take=(b,ls,rule)=>{uB.add(b.id);ls.forEach(l=>uL.add(l.id));matches.push({b:[b.id],l:ls.map(l=>l.id),rule})};
+  const best=(b,ok)=>{let c=null;for(const l of led)if(!uL.has(l.id)&&l.amt===b.amt&&ok(l)){if(!c||Math.abs(l.day-b.day)<Math.abs(c.day-b.day))c=l}return c};
+  for(const b of bank){const t=toks(b.desc);if(!t.length)continue;const c=best(b,l=>Math.abs(l.day-b.day)<=14&&toks(l.desc).some(x=>t.includes(x)));if(c)take(b,[c],'Reference')}
+  for(const b of bank){if(uB.has(b.id))continue;const c=best(b,l=>Math.abs(l.day-b.day)<=tol);if(c)take(b,[c],'Amount + date')}
+  for(const b of bank){if(uB.has(b.id))continue;
+    const cs=led.filter(l=>!uL.has(l.id)&&Math.sign(l.amt)===Math.sign(b.amt)&&Math.abs(l.amt)<Math.abs(b.amt)&&Math.abs(l.day-b.day)<=tol).slice(0,25);
+    let hit=null;
+    for(let i=0;i<cs.length&&!hit;i++)for(let j=i+1;j<cs.length&&!hit;j++){if(cs[i].amt+cs[j].amt===b.amt){hit=[cs[i],cs[j]];break}
+      for(let k=j+1;k<cs.length;k++)if(cs[i].amt+cs[j].amt+cs[k].amt===b.amt){hit=[cs[i],cs[j],cs[k]];break}}
+    if(hit)take(b,hit,'Batched')}
+  selB.clear();selL.clear()}
+
+function cat(b){const d=b.desc;
+  if(/fee|charge|commission/i.test(d))return['Bank charges','post to cash book'];
+  if(/interest/i.test(d))return[b.amt>0?'Interest received':'Interest paid','post to cash book'];
+  if(/^dd\b|direct debit/i.test(d))return['Direct debit','post if expected'];
+  if(/^so\b|standing order/i.test(d))return['Standing order','post if expected'];
+  if(/hmrc/i.test(d))return['HMRC','check with tax team'];
+  return['Unidentified','investigate']}
+
+function render(){const u=used(),ub=bank.filter(b=>!u.b.has(b.id)),ul=led.filter(l=>!u.l.has(l.id));
+  const pen=v=>Math.round((parseFloat(v)||0)*100),bc=pen($('#bankClose').value),cc=pen($('#cbClose').value);
+  const outL=ul.filter(l=>l.amt>0).reduce((s,l)=>s+l.amt,0),unp=ul.filter(l=>l.amt<0).reduce((s,l)=>s-l.amt,0),
+    bo=ub.reduce((s,b)=>s+b.amt,0),adjB=bc+outL-unp,adjC=cc+bo,diff=adjB-adjC;
+  const days=bank.map(b=>b.day);if(days.length)$('#period').textContent=(document.body.dataset.sample?'Sample data: a small UK business. ':'')+'Statement '+fmtD(Math.min(...days))+' to '+fmtD(Math.max(...days))+'.';
+  $('#stmt').innerHTML=`<tr><td>Balance per bank statement</td><td class="num">${gbp(bc)}</td></tr>
+    <tr><td class="ind">Add outstanding lodgements (${ul.filter(l=>l.amt>0).length})</td><td class="num">${gbp(outL)}</td></tr>
+    <tr><td class="ind">Less unpresented payments (${ul.filter(l=>l.amt<0).length})</td><td class="num">${gbp(-unp)}</td></tr>
+    <tr class="tot"><td>Adjusted bank balance</td><td class="num">${gbp(adjB)}</td></tr>
+    <tr><td>Balance per cash book</td><td class="num">${gbp(cc)}</td></tr>
+    <tr><td class="ind">Bank-only items not yet posted (${ub.length})</td><td class="num">${gbp(bo)}</td></tr>
+    <tr class="tot"><td>Adjusted cash book balance</td><td class="num">${gbp(adjC)}</td></tr>`;
+  const r=$('#result');r.className='result'+(diff?' bad':'');
+  r.innerHTML=`<b>${gbp(diff)}</b><span>${diff?'unexplained difference: check balances or look for a transposed figure'+(diff%9===0?' (divisible by 9, a classic transposition sign)':''):'difference: reconciled'}</span>`;
+  const auto=matches.filter(m=>m.rule!=='Manual').reduce((s,m)=>s+m.b.length,0);
+  $('#kpis').innerHTML=[[bank.length?Math.round(100*u.b.size/bank.length)+'%':'0%','bank lines matched'],[auto,'matched automatically'],[ub.length,'bank-only items'],[ul.length,'timing differences']].map(([v,l])=>`<div><b>${esc(v)}</b><span class="small">${l}</span></div>`).join('');
+  const end=days.length?Math.max(...days):0;
+  $('#ub').innerHTML=ub.length?`<table class="list stack"><thead><tr><th></th><th>Date</th><th>Description</th><th class="num">Amount</th><th>Suggested</th></tr></thead><tbody>${ub.map(b=>{const[c,a]=cat(b);return`<tr><td><input type="checkbox" data-b="${esc(b.id)}" aria-label="Select" ${selB.has(b.id)?'checked':''}></td><td class="num" style="text-align:left">${fmtD(b.day)}</td><td>${esc(b.desc)}</td><td class="num">${gbp(b.amt)}</td><td><span class="tag${c==='Unidentified'?' r':''}">${esc(c)}</span> <span class="small">${esc(a)}</span></td></tr>`}).join('')}</tbody></table>`:'<p class="empty">Nothing outstanding. Every bank line is in the cash book.</p>';
+  $('#ul').innerHTML=ul.length?`<table class="list stack"><thead><tr><th></th><th>Date</th><th>Description</th><th class="num">Amount</th><th>Type</th></tr></thead><tbody>${ul.map(l=>{const age=end-l.day,old=age>30;return`<tr><td><input type="checkbox" data-l="${esc(l.id)}" aria-label="Select" ${selL.has(l.id)?'checked':''}></td><td class="num" style="text-align:left">${fmtD(l.day)}</td><td>${esc(l.desc)}</td><td class="num">${gbp(l.amt)}</td><td><span class="tag${old?' r':''}">${l.amt<0?'Unpresented payment':'Outstanding lodgement'}</span> <span class="small">${old?age+' days, chase or reverse':age+' days old'}</span></td></tr>`}).join('')}</tbody></table>`:'<p class="empty">Nothing outstanding. Every cash book line cleared the bank.</p>';
+  const B=Object.fromEntries(bank.map(x=>[x.id,x])),L=Object.fromEntries(led.map(x=>[x.id,x]));
+  $('#mh').textContent='Matched ('+matches.length+')';
+  $('#mt').innerHTML=matches.length?`<table class="list stack"><thead><tr><th>Rule</th><th>Bank</th><th>Cash book</th><th class="num">Amount</th><th class="num">Days apart</th><th></th></tr></thead><tbody>${matches.map((m,i)=>{const bs=m.b.map(x=>B[x]),ls=m.l.map(x=>L[x]),gap=Math.max(...ls.map(l=>Math.abs(l.day-bs[0].day)));
+    return`<tr><td><span class="tag">${esc(m.rule)}</span></td><td>${bs.map(b=>esc(fmtD(b.day)+' '+b.desc)).join('<br>')}</td><td>${ls.map(l=>esc(fmtD(l.day)+' '+l.desc+(ls.length>1?' ('+gbp(l.amt)+')':''))).join('<br>')}</td><td class="num">${gbp(bs.reduce((s,b)=>s+b.amt,0))}</td><td class="num">${gap}</td><td><button data-u="${i}">Unmatch</button></td></tr>`}).join('')}</tbody></table>`:'<p class="empty">No matches yet.</p>';
+  bar();
+  window._rec={bc,outL,unp,adjB,cc,bo,adjC,diff,ub,ul}}
+
+function bar(){const sb=bank.filter(b=>selB.has(b.id)).reduce((s,b)=>s+b.amt,0),sl=led.filter(l=>selL.has(l.id)).reduce((s,l)=>s+l.amt,0);
+  $('#bar').classList.toggle('on',selB.size+selL.size>0);
+  $('#selInfo').textContent=`Bank ${gbp(sb)} (${selB.size}) · Cash book ${gbp(sl)} (${selL.size}) · Gap ${gbp(sb-sl)}`;
+  $('#doMatch').disabled=!(selB.size&&selL.size&&sb===sl)}
+
+const msg=(t,err)=>{const m=$('#msg');m.textContent=t;m.className=err?'err':''};
+function useData(bt,lt,sample){try{const b=load(bt,'Bank'),l=load(lt,'Cash book');bank=b;led=l;
+    document.body.dataset.sample=sample?'1':'';if(!sample)document.body.removeAttribute('data-sample');
+    auto();render();msg(sample?'':`Loaded ${b.length} bank lines and ${l.length} cash book lines.`)}catch(e){msg(e.message,true)}}
+
+document.addEventListener('change',e=>{const t=e.target;
+  if(t.dataset.b){t.checked?selB.add(t.dataset.b):selB.delete(t.dataset.b);bar()}
+  else if(t.dataset.l){t.checked?selL.add(t.dataset.l):selL.delete(t.dataset.l);bar()}
+  else if(t.id==='fBank'||t.id==='fLed'){const f=t.files[0];if(!f)return;f.text().then(tx=>{
+    $(t.id==='fBank'?'#tBank':'#tLed').value=tx;
+    try{if(t.id==='fBank')bank=load(tx,'Bank');else led=load(tx,'Cash book');document.body.removeAttribute('data-sample');auto();render();msg('Loaded '+f.name+'. Update the closing balances above.')}catch(err){msg(err.message,true)}});t.value=''}});
+['bankClose','cbClose'].forEach(id=>$('#'+id).addEventListener('input',render));
+$('#tol').addEventListener('change',()=>{auto();render()});
+$('#rerun').addEventListener('click',()=>{auto();render();msg('Auto-match re-run. Manual matches were cleared.')});
+$('#sample').addEventListener('click',()=>{$('#bankClose').value='12774.29';$('#cbClose').value='13230.45';$('#tBank').value=SB;$('#tLed').value=SL;useData(SB,SL,true)});
+$('#usePaste').addEventListener('click',()=>useData($('#tBank').value,$('#tLed').value,false));
+$('#mt').addEventListener('click',e=>{const u=e.target.closest('[data-u]');if(!u)return;matches.splice(+u.dataset.u,1);render()});
+$('#doMatch').addEventListener('click',()=>{const b=[...selB],l=[...selL];
+  if(b.length===1)matches.push({b,l,rule:'Manual'});else{ // many bank lines: record as one group
+    matches.push({b,l,rule:'Manual'})}
+  selB.clear();selL.clear();render()});
+$('#clrSel').addEventListener('click',()=>{selB.clear();selL.clear();render()});
+async function copy(text,btn){try{await navigator.clipboard.writeText(text);const o=btn.textContent;btn.textContent='Copied';setTimeout(()=>btn.textContent=o,1400)}catch(e){msg('Copy was blocked by the browser.',true)}}
+const q=s=>/[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+$('#cpBank').addEventListener('click',e=>copy('Date,Description,Amount,Suggested\n'+window._rec.ub.map(b=>[fmtD(b.day),q(b.desc),(b.amt/100).toFixed(2),cat(b)[0]].join(',')).join('\n'),e.currentTarget));
+$('#cpLed').addEventListener('click',e=>copy('Date,Description,Amount,Type\n'+window._rec.ul.map(l=>[fmtD(l.day),q(l.desc),(l.amt/100).toFixed(2),l.amt<0?'Unpresented payment':'Outstanding lodgement'].join(',')).join('\n'),e.currentTarget));
+$('#cpStmt').addEventListener('click',e=>{const r=window._rec,f=p=>(p/100).toFixed(2);copy([
+  'Bank reconciliation — '+$('#period').textContent,
+  'Balance per bank statement\t'+f(r.bc),'Add outstanding lodgements\t'+f(r.outL),'Less unpresented payments\t'+f(-r.unp),'Adjusted bank balance\t'+f(r.adjB),'',
+  'Balance per cash book\t'+f(r.cc),'Bank-only items not yet posted\t'+f(r.bo),'Adjusted cash book balance\t'+f(r.adjC),'','Difference\t'+f(r.diff)].join('\n'),e.currentTarget)});
+
+$('#tBank').value=SB;$('#tLed').value=SL;useData(SB,SL,true);
+}
+</script>
+</body>
+</html>
