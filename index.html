@@ -199,10 +199,10 @@ function pDate(s){s=s.trim();let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/),y,mo,
   if(!mo||mo>12||d>31)return null;return Date.UTC(y,mo-1,d)/864e5}
 function pAmt(s){if(s==null)return 0;s=String(s).trim();if(!s)return 0;let neg=/^\(.*\)$/.test(s)||/^-|-$|\bDR\b/i.test(s);
   const v=parseFloat(s.replace(/[^0-9.]/g,''));if(isNaN(v))return NaN;return Math.round(v*100)*(neg?-1:1)}
-function load(text,src){const r=csv(text);if(r.length<2)throw new Error(src+': no rows found');
-  const h=r[0].map(x=>x.trim().toLowerCase()),fi=re=>h.findIndex(x=>re.test(x));
-  const di=fi(/date/),de=fi(/desc|detail|narr|memo|payee|particular|reference|ref/),am=fi(/^amount|value|^amt/),
-    ci=fi(/paid in|credit|money in|receipt|deposit/),dbi=fi(/paid out|debit|money out|payment|withdraw/);
+function load(text,src){let r=csv(text);const hr=r.slice(0,15).findIndex(x=>x.some(c=>/date/i.test(c)));if(hr>0)r=r.slice(hr);if(r.length<2)throw new Error(src+': no rows found');
+  const h=r[0].map(x=>x.trim().toLowerCase()),fi=re=>h.findIndex(x=>re.test(x)&&!/date|balance/.test(x));
+  const di=h.findIndex(x=>/date/.test(x)),de=fi(/desc|detail|narr|memo|payee|particular|reference|ref/),am=fi(/^amount|^value|^amt|^net/),
+    ci=fi(/paid in|credit|money in|receipt|deposit/),dbi=fi(/paid out|debit|money out|^payment|withdraw/);
   if(di<0)throw new Error(src+': no Date column');if(am<0&&(ci<0||dbi<0))throw new Error(src+': needs an Amount column, or Paid in and Paid out columns');
   const items=[];r.slice(1).forEach((x,i)=>{const day=pDate(x[di]||'');if(day==null)return;
     const a=am>=0?pAmt(x[am]):pAmt(x[ci])-Math.abs(pAmt(x[dbi]));if(isNaN(a)||a===0)return;
